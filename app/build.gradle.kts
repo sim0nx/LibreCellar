@@ -39,7 +39,8 @@ fun keystorePath(): String? =
 
 android {
   namespace = "org.librecellar"
-  compileSdk { version = release(37) }
+  // Compose 1.13 (BOM 2026.11+) needs the 37.1 platform
+  compileSdk { version = release(37) { minorApiLevel = 1 } }
 
   defaultConfig {
     applicationId = "org.librecellar"
@@ -73,8 +74,8 @@ android {
     }
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
   }
   buildFeatures {
     compose = true

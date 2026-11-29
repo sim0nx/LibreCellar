@@ -36,6 +36,7 @@ import org.librecellar.ui.components.LabelSuggestionsPanel
 import org.librecellar.ui.components.PhotoCaptureDialog
 import org.librecellar.ui.components.WineBottleImage
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
