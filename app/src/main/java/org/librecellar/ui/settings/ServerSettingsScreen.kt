@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -63,9 +66,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
@@ -106,7 +106,7 @@ fun ServerSettingsScreen(
     var urlInput by remember(currentUrl) { mutableStateOf(currentUrl) }
     var usernameInput by remember(currentUsername) { mutableStateOf(currentUsername) }
     // The password is only used to log in and is never stored; the app keeps a login token
-    var passwordInput by remember { mutableStateOf("") }
+    val passwordState = rememberTextFieldState()
     var passwordVisible by remember { mutableStateOf(false) }
     var sslVerifyCheckbox by remember(isSslVerify) { mutableStateOf(isSslVerify) }
 
@@ -374,9 +374,8 @@ fun ServerSettingsScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        OutlinedTextField(
-                            value = passwordInput,
-                            onValueChange = { passwordInput = it },
+                        OutlinedSecureTextField(
+                            state = passwordState,
                             label = { Text("Password") },
                             placeholder = { Text(if (isLoggedIn) "Leave empty to stay logged in" else "Your password") },
                             leadingIcon = {
@@ -390,9 +389,7 @@ fun ServerSettingsScreen(
                                     )
                                 }
                             },
-                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            singleLine = true,
+                            textObfuscationMode = if (passwordVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("settings_password_input")
@@ -668,12 +665,12 @@ fun ServerSettingsScreen(
                             val result = repository.updateSettings(
                                 newUrl = urlInput.trim(),
                                 newUser = usernameInput.trim(),
-                                newPass = passwordInput,
+                                newPass = passwordState.text.toString(),
                                 newSslVerify = sslVerifyCheckbox
                             )
                             lastTestResult = result
                             // The password has served its purpose; never keep it around
-                            passwordInput = ""
+                            passwordState.clearText()
                             isTestingConnection = false
                             snackbarHostState.showSnackbar(result.message)
                         }
