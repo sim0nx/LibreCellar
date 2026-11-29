@@ -98,7 +98,6 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.kotlinx.coroutines.android)
-  implementation(libs.kotlinx.coroutines.core)
   // Barcode scanning (camera preview + ML Kit)
   implementation(libs.androidx.camera.camera2)
   implementation(libs.androidx.camera.core)
@@ -119,6 +118,9 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.androidx.test.core)
   testImplementation(libs.robolectric)
+  testImplementation(platform(libs.androidx.compose.bom))
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
   androidTestImplementation(libs.androidx.test.ext.junit)
   androidTestImplementation(libs.androidx.test.runner)
 }

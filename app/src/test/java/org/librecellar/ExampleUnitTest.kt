@@ -10,11 +10,6 @@ import org.junit.Test
  */
 class ExampleUnitTest {
   @Test
-  fun addition_isCorrect() {
-    assertEquals(4, 2 + 2)
-  }
-
-  @Test
   fun `rack temp and humidity are optional and nullable`() {
     val unmonitoredRack = org.librecellar.data.model.CellarLocation(
       name = "Basement Wall Shelf",
