@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
+import org.librecellar.data.model.CellarLocation
 import org.librecellar.data.model.CollectionAccess
 import org.librecellar.data.model.LocaleFormat
 import org.librecellar.data.model.Wine
@@ -97,6 +98,8 @@ fun ServerSettingsScreen(
     val isPriceTierMarkingEnabled by repository.isPriceTierMarkingEnabled.collectAsState()
     val collections by repository.collections.collectAsState()
     val defaultCollection by repository.defaultCollection.collectAsState()
+    val defaultLocation by repository.defaultLocation.collectAsState()
+    val racks by repository.locations.collectAsState()
     val currentBackendUser by repository.currentUsername.collectAsState()
 
     LaunchedEffect(isOnline) {
@@ -573,6 +576,81 @@ fun ServerSettingsScreen(
                                     )
                                     Text(
                                         text = if (isOwn) "My own collection" else "${collection.owner}'s collection (shared)",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                // Default rack: the cellar opens with it (stored in the user's server account)
+                if (isOnline && racks.isNotEmpty()) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(imageVector = AppIcons.GridOn, contentDescription = null, tint = CellarGold, modifier = Modifier.size(20.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Default Rack",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Text(
+                                text = "The rack the cellar opens with, here and in the web app. You can also tap the star on a rack in the cellar.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            val rackChoices = listOf<CellarLocation?>(null) + racks
+                            rackChoices.forEach { rack ->
+                                val isSelected = rack?.id == defaultLocation
+                                val select = {
+                                    if (!isSelected) scope.launch {
+                                        val ok = repository.updateDefaultLocation(rack?.id)
+                                        snackbarHostState.showSnackbar(
+                                            when {
+                                                !ok -> "Could not change the default rack"
+                                                rack == null -> "No default rack: the cellar opens with the first one"
+                                                else -> "The cellar now opens with ${rack.name}"
+                                            }
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { select() }
+                                        .testTag("default_rack_${rack?.id ?: "none"}")
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = { select() },
+                                        colors = RadioButtonDefaults.colors(selectedColor = WineBurgundyLight)
+                                    )
+                                    Text(
+                                        text = when {
+                                            rack == null -> "None (the first rack)"
+                                            // A shared rack also names its collection
+                                            rack.owner != null && rack.owner != currentBackendUser -> "${rack.name} (${rack.owner})"
+                                            else -> rack.name
+                                        },
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }

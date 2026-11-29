@@ -6,6 +6,8 @@ import org.librecellar.data.model.AssignSlotRequest
 import org.librecellar.data.model.CellarLocation
 import org.librecellar.data.model.CollectionInfo
 import org.librecellar.data.model.DefaultCollectionUpdate
+import org.librecellar.data.model.DefaultLocationUpdate
+import org.librecellar.data.model.ServerHealth
 import org.librecellar.data.model.UserInfo
 import org.librecellar.data.model.DecrementInventoryResponse
 import org.librecellar.data.model.Grape
@@ -114,6 +116,9 @@ interface WineApiService {
     @PUT("api/me/default-collection")
     suspend fun setDefaultCollection(@Body update: DefaultCollectionUpdate): Response<UserInfo>
 
+    @PUT("api/me/default-location")
+    suspend fun setDefaultLocation(@Body update: DefaultLocationUpdate): Response<UserInfo>
+
     // --- The user's grape list (the server's defaults until edited) ---
     @GET("api/me/grapes")
     suspend fun getGrapes(): Response<List<Grape>>
@@ -127,7 +132,7 @@ interface WineApiService {
 
     // --- Health check ---
     @GET("api/health")
-    suspend fun checkHealth(): Response<Map<String, String>>
+    suspend fun checkHealth(): Response<ServerHealth>
 
     // --- Bottle Images API ---
     @Multipart

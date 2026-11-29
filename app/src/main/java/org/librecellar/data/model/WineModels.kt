@@ -258,7 +258,15 @@ data class UserInfo(
     @SerialName("username") val username: String,
     @SerialName("is_admin") val isAdmin: Boolean = false,
     // Owner username of the collection new entries go to
-    @SerialName("default_collection") val defaultCollection: String? = null
+    @SerialName("default_collection") val defaultCollection: String? = null,
+    // Id of the rack the cellar opens with; null when none is chosen (or the server is older)
+    @SerialName("default_location") val defaultLocation: String? = null
+)
+
+/** Choice of the rack the cellar opens with; a null [locationId] clears it. */
+@Serializable
+data class DefaultLocationUpdate(
+    @SerialName("location_id") val locationId: String? = null
 )
 
 /** A collection the user can access: their own ("owner") or one shared with them ("write"/"read"). */
@@ -289,4 +297,13 @@ data class LoginResponse(
     @SerialName("token") val token: String,
     @SerialName("expires_at") val expiresAt: String? = null,
     @SerialName("user") val user: UserInfo? = null
+)
+
+/** Answer of GET /api/health. Servers before 1.3.0 send neither [version] nor [apiVersion]. */
+@Serializable
+data class ServerHealth(
+    @SerialName("status") val status: String? = null,
+    @SerialName("app") val app: String? = null,
+    @SerialName("version") val version: String? = null,
+    @SerialName("api_version") val apiVersion: Int? = null
 )

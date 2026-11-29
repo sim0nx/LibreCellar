@@ -8,11 +8,15 @@ import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import org.librecellar.data.LocalNetwork
+import org.librecellar.data.api.ServerCompatibility
+import org.librecellar.data.model.ServerHealth
 import org.librecellar.data.api.WineApiService
+import org.librecellar.data.api.problem
 import org.librecellar.data.model.AssignSlotRequest
 import org.librecellar.data.model.CellarLocation
 import org.librecellar.data.model.CollectionInfo
 import org.librecellar.data.model.DefaultCollectionUpdate
+import org.librecellar.data.model.DefaultLocationUpdate
 import org.librecellar.data.model.Grape
 import org.librecellar.data.model.LoginRequest
 import org.librecellar.data.model.Supplier
@@ -143,10 +147,14 @@ class WineRepository(private val context: Context) {
     private val _defaultCollection = MutableStateFlow<String?>(null)
     val defaultCollection: StateFlow<String?> = _defaultCollection.asStateFlow()
 
+    // Id of the rack the cellar opens with (stored in the user's server account)
+    private val _defaultLocation = MutableStateFlow<String?>(null)
+    val defaultLocation: StateFlow<String?> = _defaultLocation.asStateFlow()
+
     private val _currentUsername = MutableStateFlow<String?>(null)
     val currentUsername: StateFlow<String?> = _currentUsername.asStateFlow()
 
-    /** Loads the user's collections and default collection; a no-op on single-user backends. */
+    /** Loads the user's collections, default collection and default rack; a no-op on single-user backends. */
     suspend fun refreshCollections() = withContext(Dispatchers.IO) {
         try {
             val me = apiService.getMe()
@@ -154,6 +162,7 @@ class WineRepository(private val context: Context) {
             if (me.isSuccessful && cols.isSuccessful) {
                 _currentUsername.value = me.body()?.username
                 _defaultCollection.value = me.body()?.defaultCollection
+                _defaultLocation.value = me.body()?.defaultLocation
                 _collections.value = cols.body().orEmpty()
             } else {
                 _collections.value = emptyList()
@@ -165,6 +174,7 @@ class WineRepository(private val context: Context) {
 
     /** Chooses the collection new entries go to: [owner] username, or null for the user's own. */
     suspend fun updateDefaultCollection(owner: String?): Boolean = withContext(Dispatchers.IO) {
+        if (refusedAsIncompatible("Changing the default collection")) return@withContext false
         try {
             val resp = apiService.setDefaultCollection(DefaultCollectionUpdate(owner))
             resp.body()?.takeIf { resp.isSuccessful }?.let {
@@ -173,6 +183,21 @@ class WineRepository(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.w("WineRepository", "Could not set default collection", e)
+        }
+        false
+    }
+
+    /** Chooses the rack the cellar opens with: [locationId], or null for none. False if the server refused (or is too old). */
+    suspend fun updateDefaultLocation(locationId: String?): Boolean = withContext(Dispatchers.IO) {
+        if (refusedAsIncompatible("Changing the default rack")) return@withContext false
+        try {
+            val resp = apiService.setDefaultLocation(DefaultLocationUpdate(locationId))
+            resp.body()?.takeIf { resp.isSuccessful }?.let {
+                _defaultLocation.value = it.defaultLocation
+                return@withContext true
+            }
+        } catch (e: Exception) {
+            Log.w("WineRepository", "Could not set default rack", e)
         }
         false
     }
@@ -442,6 +467,7 @@ class WineRepository(private val context: Context) {
         _suppliers.value = emptyList()
         _collections.value = emptyList()
         _currentUsername.value = null
+        _defaultLocation.value = null
     }
 
     private suspend fun logoutQuietly() {
@@ -457,6 +483,7 @@ class WineRepository(private val context: Context) {
         try {
             // 1. Verify health check endpoint
             val healthResponse = apiService.checkHealth()
+            noteHealth(healthResponse)
             if (!healthResponse.isSuccessful) {
                 _isBackendOnline.value = false
                 val msg = "Server health check failed (HTTP ${healthResponse.code()}). Check server URL."
@@ -493,7 +520,7 @@ class WineRepository(private val context: Context) {
 
             ConnectionTestResult(
                 isSuccess = true,
-                message = "Connected & authenticated successfully! $syncMsg",
+                message = _serverCompatibility.value?.problem ?: "Connected & authenticated successfully! $syncMsg",
                 statusCode = 200
             )
         } catch (e: Exception) {
@@ -631,6 +658,7 @@ class WineRepository(private val context: Context) {
             } else {
                 // If offline, attempt quick connection check and refresh
                 val health = apiService.checkHealth()
+                noteHealth(health)
                 if (health.isSuccessful) {
                     val resp = apiService.getWines(page = 1, limit = 20)
                     if (resp.isSuccessful) {
@@ -698,6 +726,7 @@ class WineRepository(private val context: Context) {
                 }
             } else {
                 val health = apiService.checkHealth()
+                noteHealth(health)
                 if (health.isSuccessful) {
                     val resp = apiService.getSuppliers(page = 1, limit = 20)
                     if (resp.isSuccessful) {
@@ -762,6 +791,7 @@ class WineRepository(private val context: Context) {
                 }
             } else {
                 val health = apiService.checkHealth()
+                noteHealth(health)
                 if (health.isSuccessful) {
                     _isBackendOnline.value = true
                     val resp = apiService.getCellarLocations(page = 1, limit = 20)
@@ -786,6 +816,8 @@ class WineRepository(private val context: Context) {
         if (pathOrUri.isBlank() || WineImageHelper.isPreset(pathOrUri)) {
             return@withContext pathOrUri
         }
+        // Read-only while the server's version does not match
+        _serverCompatibility.value?.problem?.let { throw IllegalStateException(it) }
         val sourceFile = if (pathOrUri.startsWith("content://")) {
             val (cachedFile, _) = WineImageHelper.saveUriToLocalCache(context, pathOrUri.toUri())
             cachedFile
@@ -840,11 +872,37 @@ class WineRepository(private val context: Context) {
         _operationErrors.tryEmit(message)
     }
 
+    // Whether the server's API level matches this app (null: not checked yet). On a mismatch the
+    // app stays read-only: lists still load, but nothing is sent that changes data on the server.
+    private val _serverCompatibility = MutableStateFlow<ServerCompatibility?>(null)
+    val serverCompatibility: StateFlow<ServerCompatibility?> = _serverCompatibility.asStateFlow()
+
+    private fun noteHealth(resp: Response<ServerHealth>) {
+        resp.body()?.takeIf { resp.isSuccessful }?.let { _serverCompatibility.value = ServerCompatibility.of(it) }
+    }
+
+    /** Asks the server for its version again (e.g. after it was upgraded). */
+    suspend fun recheckServerVersion() = withContext(Dispatchers.IO) {
+        try {
+            noteHealth(apiService.checkHealth())
+        } catch (e: Exception) {
+            Log.d("WineRepository", "Version check failed: ${e.message}")
+        }
+    }
+
+    /** True (and reports why) when the server is incompatible, so [action] must not be sent. */
+    private fun refusedAsIncompatible(action: String): Boolean {
+        val problem = _serverCompatibility.value?.problem ?: return false
+        _operationErrors.tryEmit("$action refused: $problem")
+        return true
+    }
+
     private suspend fun <T> sendToBackend(
         action: String,
         reload: Set<DataSet>,
         call: suspend () -> Response<T>
     ): Boolean {
+        if (refusedAsIncompatible(action)) return false
         val ok = try {
             val resp = call()
             if (!resp.isSuccessful) {
@@ -932,6 +990,7 @@ class WineRepository(private val context: Context) {
     /** Uploads a picture that still refers to a file on the device; null if that failed. */
     /** Uploads pictures that still refer to a file on the device; null if that failed. */
     private suspend fun withUploadedPhoto(wine: Wine): Wine? {
+        if (refusedAsIncompatible("Saving wine")) return null
         fun isLocal(photo: String?) = !photo.isNullOrBlank() && !WineImageHelper.isPreset(photo) &&
             (photo.startsWith("/") || photo.startsWith("file:") || photo.startsWith("content:"))
         return try {

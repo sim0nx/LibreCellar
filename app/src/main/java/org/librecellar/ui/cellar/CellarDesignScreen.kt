@@ -109,13 +109,23 @@ fun CellarDesignScreen(
     onAssignSlot: (wineId: String, locationId: String?, row: Int?, col: Int?) -> Unit,
     onWineSelected: (Wine) -> Unit,
     isRefreshing: Boolean = false,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    // Rack the cellar opens with (from the user's account), and how to change it (true on success)
+    defaultLocationId: String? = null,
+    onSetDefaultLocation: suspend (String?) -> Boolean = { false },
+    // Rack picked by the user; kept by the caller so it survives switching tabs
+    selectedLocationId: String? = null,
+    onSelectLocation: (String) -> Unit = {}
 ) {
-    var selectedLocationId by remember(locations) {
-        mutableStateOf(locations.firstOrNull()?.id ?: "")
+    // Racks with the default one first
+    val orderedLocations = remember(locations, defaultLocationId) {
+        val default = locations.find { it.id == defaultLocationId }
+        if (default == null) locations else listOf(default) + locations.filter { it.id != default.id }
     }
 
-    val currentLocation = locations.find { it.id == selectedLocationId } ?: locations.firstOrNull()
+    // The rack picked stays selected; else the default rack (listed first), else the first one
+    val currentLocation = orderedLocations.find { it.id == selectedLocationId } ?: orderedLocations.firstOrNull()
+    val isCurrentDefault = currentLocation != null && currentLocation.id == defaultLocationId
 
     var showAddLocationDialog by remember { mutableStateOf(false) }
     var locationToEdit by remember { mutableStateOf<CellarLocation?>(null) }
@@ -126,6 +136,22 @@ fun CellarDesignScreen(
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Star: make the rack shown the default, or clear the default
+    fun toggleDefaultRack() {
+        val rack = currentLocation ?: return
+        val makeDefault = !isCurrentDefault
+        scope.launch {
+            val ok = onSetDefaultLocation(if (makeDefault) rack.id else null)
+            snackbarHostState.showSnackbar(
+                when {
+                    !ok -> "Could not change the default rack"
+                    makeDefault -> "${rack.name} is now the default rack"
+                    else -> "${rack.name} is no longer the default rack"
+                }
+            )
+        }
+    }
 
     // A rack of a collection shared read-only can be viewed but not rearranged
     val isCurrentReadOnly = currentLocation?.isReadOnly == true
@@ -323,11 +349,11 @@ fun CellarDesignScreen(
                                     .fillMaxWidth()
                                     .padding(bottom = 6.dp)
                             ) {
-                                items(locations) { loc ->
+                                items(orderedLocations) { loc ->
                                     val isSelected = loc.id == currentLocation.id
                                     FilterChip(
                                         selected = isSelected,
-                                        onClick = { selectedLocationId = loc.id },
+                                        onClick = { onSelectLocation(loc.id) },
                                         label = {
                                             Text(
                                                 text = loc.name,
@@ -353,6 +379,9 @@ fun CellarDesignScreen(
                                             selectedContainerColor = WineBurgundyLight,
                                             selectedLabelColor = Color.White
                                         ),
+                                        trailingIcon = if (loc.id == defaultLocationId) {
+                                            { DefaultRackMark(size = 12.dp) }
+                                        } else null,
                                         modifier = Modifier.testTag("location_chip_${loc.id}")
                                     )
                                 }
@@ -388,9 +417,16 @@ fun CellarDesignScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        if (isCurrentReadOnly) {
-                                            SharedEntryBadge(entry = currentLocation)
-                                        } else Row {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            DefaultRackButton(
+                                                isDefault = isCurrentDefault,
+                                                onToggle = { toggleDefaultRack() },
+                                                modifier = Modifier.size(24.dp),
+                                                iconSize = 14.dp
+                                            )
+                                            if (isCurrentReadOnly) {
+                                                SharedEntryBadge(entry = currentLocation)
+                                            } else {
                                             IconButton(
                                                 onClick = { locationToEdit = currentLocation },
                                                 modifier = Modifier.size(24.dp).testTag("edit_current_location_button")
@@ -412,6 +448,7 @@ fun CellarDesignScreen(
                                                     tint = WineRose.copy(alpha = 0.8f),
                                                     modifier = Modifier.size(14.dp)
                                                 )
+                                            }
                                             }
                                         }
                                     }
@@ -613,9 +650,11 @@ fun CellarDesignScreen(
                             )
                         }
 
-                        if (isCurrentReadOnly) {
-                            SharedEntryBadge(entry = currentLocation)
-                        } else Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            DefaultRackButton(isDefault = isCurrentDefault, onToggle = { toggleDefaultRack() })
+                            if (isCurrentReadOnly) {
+                                SharedEntryBadge(entry = currentLocation)
+                            } else {
                             IconButton(
                                 onClick = { locationToEdit = currentLocation },
                                 modifier = Modifier.testTag("edit_current_location_button")
@@ -636,6 +675,7 @@ fun CellarDesignScreen(
                                     tint = WineRose.copy(alpha = 0.8f)
                                 )
                             }
+                            }
                         }
                     }
 
@@ -646,11 +686,11 @@ fun CellarDesignScreen(
                             .fillMaxWidth()
                             .padding(bottom = 6.dp)
                     ) {
-                        items(locations) { loc ->
+                        items(orderedLocations) { loc ->
                             val isSelected = loc.id == currentLocation.id
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { selectedLocationId = loc.id },
+                                onClick = { onSelectLocation(loc.id) },
                                 label = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
@@ -682,6 +722,9 @@ fun CellarDesignScreen(
                                     selectedContainerColor = WineBurgundyLight,
                                     selectedLabelColor = Color.White
                                 ),
+                                trailingIcon = if (loc.id == defaultLocationId) {
+                                    { DefaultRackMark(size = 14.dp) }
+                                } else null,
                                 modifier = Modifier.testTag("location_chip_${loc.id}")
                             )
                         }
@@ -891,7 +934,7 @@ fun CellarDesignScreen(
             onDismiss = { showAddLocationDialog = false },
             onConfirm = { newLoc ->
                 onAddLocation(newLoc)
-                selectedLocationId = newLoc.id
+                onSelectLocation(newLoc.id)
                 showAddLocationDialog = false
                 scope.launch {
                     snackbarHostState.showSnackbar("Created rack '${newLoc.name}'")
@@ -1705,4 +1748,33 @@ fun AddLocationDialog(
     onConfirm: (CellarLocation) -> Unit
 ) {
     RackFormDialog(initialLocation = null, onDismiss = onDismiss, onConfirm = onConfirm)
+}
+
+/** Star button for the rack shown: filled for the default rack; tapping sets or clears the default. */
+@Composable
+private fun DefaultRackButton(
+    isDefault: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 24.dp
+) {
+    IconButton(onClick = onToggle, modifier = modifier.testTag("default_rack_button")) {
+        Icon(
+            imageVector = if (isDefault) AppIcons.Star else AppIcons.StarOutline,
+            contentDescription = if (isDefault) "Default rack (tap to unset)" else "Make this the default rack",
+            tint = CellarGold,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/** Small star on the default rack's chip. */
+@Composable
+private fun DefaultRackMark(size: Dp) {
+    Icon(
+        imageVector = AppIcons.Star,
+        contentDescription = "Default rack",
+        tint = CellarGold,
+        modifier = Modifier.size(size)
+    )
 }

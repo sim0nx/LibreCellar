@@ -61,7 +61,9 @@ All `GET` collection endpoints (`/api/wines`, `/api/cellar/locations` and `/api/
 #### 1. System & Health
 | Method | Endpoint | Description | Protected | Response |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Service health check | No | `{"status": "ok", "app": "LibreCellar Server"}` |
+| `GET` | `/api/health` | Service health check and server version | No | `{"status": "ok", "app": "LibreCellar Server", "version": "1.3.0", "api_version": 1}` |
+
+**Version check:** the app is built for exactly one server API level (`REQUIRED_SERVER_API_VERSION` in `data/api/ServerVersion.kt`, the server's `backend.API_VERSION`). On any mismatch (also a server without `api_version`, i.e. before 1.3.0) it shows a banner saying whether to upgrade the server or the app, and stays read-only: lists still load, but nothing that changes data is sent. App and server are always run at their latest versions; there is no backwards compatibility.
 
 #### 2. Wines (`/api/wines`)
 | Method | Endpoint | Description | Query Params | Protected | Response |
@@ -108,10 +110,11 @@ All `GET` collection endpoints (`/api/wines`, `/api/cellar/locations` and `/api/
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/login` | Login (Android and web app) | No | `{"token": "...", "expires_at": "...", "user": UserInfo}` (body `{"username", "password"}`) |
 | `POST` | `/api/auth/logout` | End a web app login | Bearer | `204 No Content` |
-| `GET` | `/api/me` | Authenticated user's profile | Yes | `{"username": "bob", "is_admin": false, "default_collection": "alice", "first_name": "Bob", "last_name": null, "email": "bob@example.org", "created_at": "2026-10-21T08:00:00Z", "last_activity_at": "..."}` |
+| `GET` | `/api/me` | Authenticated user's profile | Yes | `{"username": "bob", "is_admin": false, "default_collection": "alice", "default_location": "loc-rack-a", "first_name": "Bob", "last_name": null, "email": "bob@example.org", "created_at": "2026-10-21T08:00:00Z", "last_activity_at": "..."}` |
 | `PUT` | `/api/me` | Update own first name, last name, e-mail | Yes | `UserInfo` |
 | `DELETE`| `/api/me` | Delete own account and everything related to it | Yes | `204 No Content` (body `{"password"}`) |
 | `PUT` | `/api/me/default-collection` | Collection new entries go to (own or shared read/write) | Yes | `UserInfo` (body `{"owner": "alice"}`, `null` = own) |
+| `PUT` | `/api/me/default-location` | Rack the cellar opens with (own or shared, read access is enough) | Yes | `UserInfo` (body `{"location_id": "loc-rack-a"}`; `null` or `{}` clears it; 404 for a rack not visible) |
 | `PUT` | `/api/me/password` | Change own password | Yes | `204 No Content` (body `{"current_password", "new_password"}`) |
 | `GET` | `/api/collections` | Collections accessible to the user | Yes | `[{"owner": "alice", "permission": "owner"}, {"owner": "bob", "permission": "read"}]` |
 | `DELETE`| `/api/collections/{owner}` | Leave a collection shared with you | Yes | `204 No Content` |
@@ -153,6 +156,7 @@ When a user taps **Save Settings & Test Connection** in the LibreCellar Android 
       │
       ├── 1. GET /api/health (Ping test)
       │      └── If fails: STOP -> "Server health check failed"
+      │      └── api_version ≠ REQUIRED_SERVER_API_VERSION: banner, app read-only
       │
       ├── 2. GET /api/suppliers?page=1&limit=20 (Protected Endpoint Check)
       │      └── Checks the login token (Authorization: Bearer)

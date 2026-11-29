@@ -13,8 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,8 +37,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,7 +68,6 @@ import org.librecellar.ui.theme.WineBurgundyLight
 import org.librecellar.ui.theme.WineRose
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickScanScreen(
     wines: List<Wine>,
@@ -103,9 +98,6 @@ fun QuickScanScreen(
         ),
         label = "laser_y"
     )
-
-    // Cellar wines with barcodes for quick testing
-    val inventoryBarcodes = wines.filter { !it.barcode.isNullOrBlank() }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -243,41 +235,6 @@ fun QuickScanScreen(
                     .fillMaxWidth()
                     .testTag("quick_scan_barcode_input")
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Quick Tap Barcode from In-Stock Cellar Wines
-            Text(
-                text = "Tap to test with cellar bottle barcodes:",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                inventoryBarcodes.forEach { wine ->
-                    val isSelected = wine.barcode == scannedBarcode
-                    SuggestionChip(
-                        onClick = { scannedBarcode = wine.barcode ?: "" },
-                        label = {
-                            Text(
-                                text = "${wine.name} (${wine.vintage})",
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = if (isSelected) WineBurgundyLight else MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                        )
-                    )
-                }
-            }
 
             Spacer(modifier = Modifier.height(16.dp))
 

@@ -63,7 +63,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.librecellar.R
 import org.librecellar.data.LocalNetwork
+import org.librecellar.data.api.problem
 import org.librecellar.data.model.CellarLocation
+import org.librecellar.ui.components.ServerVersionBanner
 import org.librecellar.data.model.Supplier
 import org.librecellar.data.model.Wine
 import org.librecellar.data.repository.WineRepository
@@ -104,6 +106,9 @@ sealed class ScreenState {
 fun MainScreen(repository: WineRepository) {
     val wines by repository.wines.collectAsState()
     val locations by repository.locations.collectAsState()
+    val defaultLocation by repository.defaultLocation.collectAsState()
+    // Set while the server's version does not match this app (the app is read-only then)
+    val serverProblem = repository.serverCompatibility.collectAsState().value?.problem
     val suppliers by repository.suppliers.collectAsState()
     val isOnline by repository.isBackendOnline.collectAsState()
     val backendUrl by repository.backendUrl.collectAsState()
@@ -126,6 +131,8 @@ fun MainScreen(repository: WineRepository) {
     var currentScreen by remember { mutableStateOf<ScreenState>(ScreenState.Main) }
     // Country / vintage filter of the wine list, set from the statistics screen
     var wineFilter by remember { mutableStateOf(WineListFilter()) }
+    // Rack picked in the cellar; kept here so it survives switching tabs (null: the default rack)
+    var cellarRackId by remember { mutableStateOf<String?>(null) }
     var isLoadingAllWines by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
@@ -344,6 +351,12 @@ fun MainScreen(repository: WineRepository) {
                                 }
                             }
                             }
+                            serverProblem?.let { problem ->
+                                ServerVersionBanner(
+                                    problem = problem,
+                                    onRetry = { scope.launch { repository.recheckServerVersion() } }
+                                )
+                            }
                         }
                     }
                 },
@@ -503,7 +516,11 @@ fun MainScreen(repository: WineRepository) {
                                     currentScreen = ScreenState.WineDetail(selected.id)
                                 },
                                 isRefreshing = isLocationsRefreshing,
-                                onRefresh = { scope.launch { repository.refreshLocations() } }
+                                onRefresh = { scope.launch { repository.refreshLocations() } },
+                                defaultLocationId = defaultLocation,
+                                onSetDefaultLocation = { repository.updateDefaultLocation(it) },
+                                selectedLocationId = cellarRackId,
+                                onSelectLocation = { cellarRackId = it }
                             )
                         }
 

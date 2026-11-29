@@ -14,8 +14,10 @@ import org.junit.Test
 import org.librecellar.data.api.ApiJson
 import org.librecellar.data.model.CellarLocation
 import org.librecellar.data.model.CollectionInfo
+import org.librecellar.data.model.DefaultLocationUpdate
 import org.librecellar.data.model.LoginResponse
 import org.librecellar.data.model.Supplier
+import org.librecellar.data.model.UserInfo
 import org.librecellar.data.model.Wine
 
 /** Pins down the wire format the backend expects (see ApiJson). */
@@ -94,5 +96,27 @@ class JsonSerializationTest {
             """{"status":"ok","app":"LibreCellar Server"}"""
         )
         assertEquals("ok", health["status"])
+    }
+
+    @Test
+    fun defaultRackIsReadFromTheProfile() {
+        val me = ApiJson.decodeFromString(
+            UserInfo.serializer(),
+            """{"username":"alice","is_admin":false,"default_collection":"alice","default_location":"l2"}"""
+        )
+        assertEquals("l2", me.defaultLocation)
+        // Servers before the default rack existed do not send the field
+        val older = ApiJson.decodeFromString(UserInfo.serializer(), """{"username":"alice"}""")
+        assertNull(older.defaultLocation)
+    }
+
+    @Test
+    fun defaultRackUpdateSendsTheIdOrNothing() {
+        assertEquals(
+            """{"location_id":"l2"}""",
+            ApiJson.encodeToString(DefaultLocationUpdate.serializer(), DefaultLocationUpdate("l2"))
+        )
+        // No id clears the default: the server reads a missing location_id as null
+        assertEquals("{}", ApiJson.encodeToString(DefaultLocationUpdate.serializer(), DefaultLocationUpdate(null)))
     }
 }
